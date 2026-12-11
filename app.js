@@ -32,7 +32,14 @@ const lessons = {
 };
 const passingAccuracy = 90;
 const homeKeys = {uz: 'ASDFJKL;', ru: 'ФЫВАОЛДЖ'};
-const padFingers = [null, 4, 5, 6, 4, 5, 6, 4, 5, 6];
+const padFingers = [8, 4, 5, 6, 4, 5, 6, 4, 5, 6];
+const fingerColors = ['#ecacc2', '#c5acfa', '#8bbdfa', '#72d8be', '#f5ca76', '#ffab8b', '#a8d783', '#75d4ec', '#ddd8c6'];
+const homeCodes = ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyJ', 'KeyK', 'KeyL', 'Semicolon', 'Space'];
+const svgNamespace = 'http://www.w3.org/2000/svg';
+const fingerLayer = document.createElementNS(svgNamespace, 'svg');
+fingerLayer.classList.add('finger-layer');
+let currentHint;
+let currentShift;
 
 const fingers = ['Chap jimjiloq', 'Chap nomsiz barmoq', 'Chap o‘rta barmoq', 'Chap ko‘rsatkich', 'O‘ng ko‘rsatkich', 'O‘ng o‘rta barmoq', 'O‘ng nomsiz barmoq', 'O‘ng jimjiloq'];
 const keyRows = [
@@ -57,7 +64,7 @@ let completed;
 let scores = {};
 try { scores = JSON.parse(localStorage.getItem('klavitura-levels-v2')) || {}; } catch {}
 
-function key(parent, label, code, width = 1, secondary = '', extra = '') {
+function key(parent, label, code, width = 1, secondary = '', extra = '', finger) {
   const element = document.createElement('span');
   element.className = 'key ' + extra;
   element.style.setProperty('--key-width', width);
@@ -66,6 +73,10 @@ function key(parent, label, code, width = 1, secondary = '', extra = '') {
     const legend = document.createElement('small');
     legend.textContent = secondary;
     element.append(legend);
+  }
+  if (finger !== undefined) {
+    element.dataset.finger = finger;
+    element.style.setProperty('--finger-color', fingerColors[finger]);
   }
   if (code) keyElements.set(code, element);
   parent.append(element);
@@ -80,26 +91,112 @@ function buildKeyboard() {
   keyRows.forEach(([latin, cyrillic, names, fingerIds], rowIndex) => {
     const row = document.createElement('div');
     row.className = 'key-row';
-    if (starts[rowIndex]) key(row, ...starts[rowIndex]);
+    if (starts[rowIndex]) key(row, ...starts[rowIndex], '', '', 0);
     names.split(' ').forEach((code, index) => {
       const char = latin[index];
       const ru = cyrillic[index];
       const finger = fingerIds[index];
       layouts.uz.set(char, {code, finger});
       layouts.ru.set(ru, {code, finger});
-      key(row, char.toUpperCase(), code, 1, ru === char ? '' : ru.toUpperCase(), /^Key[FJ]$/.test(code) ? 'home' : '');
+      key(row, char.toUpperCase(), code, 1, ru === char ? '' : ru.toUpperCase(), /^Key[FJ]$/.test(code) ? 'home' : '', finger);
     });
-    if (ends[rowIndex]) key(row, ...ends[rowIndex]);
+    if (ends[rowIndex]) key(row, ...ends[rowIndex], '', '', 7);
     main.append(row);
   });
   const bottom = document.createElement('div');
   bottom.className = 'key-row';
-  for (const item of [['Ctrl','ControlLeft',1.25],['Fn','',1],['⊞','MetaLeft',1],['Alt','AltLeft',1.25],['Bo‘sh joy','Space',6],['Alt Gr','AltRight',1.25],['Ctrl','ControlRight',1.25],['‹','ArrowLeft',1],['↕','ArrowUp',1],['›','ArrowRight',1]]) key(bottom, ...item);
+  for (const item of [['Ctrl','ControlLeft',1.25],['Fn','',1],['⊞','MetaLeft',1],['Alt','AltLeft',1.25],['Bo‘sh joy','Space',6],['Alt Gr','AltRight',1.25],['Ctrl','ControlRight',1.25],['‹','ArrowLeft',1],['↕','ArrowUp',1],['›','ArrowRight',1]]) key(bottom, ...item, '', '', item[1] === 'Space' ? 8 : undefined);
   main.append(bottom);
   const pad = document.createElement('div');
   pad.className = 'pad';
-  for (const [label, code, extra] of [['Num','NumLock'],['/','NumpadDivide'],['×','NumpadMultiply'],['−','NumpadSubtract'],['7','Numpad7'],['8','Numpad8'],['9','Numpad9'],['+','NumpadAdd','tall'],['4','Numpad4'],['5','Numpad5'],['6','Numpad6'],['1','Numpad1'],['2','Numpad2'],['3','Numpad3'],['↵','NumpadEnter','tall'],['0','Numpad0','wide'],['.','NumpadDecimal']]) key(pad, label, code, 1, '', extra);
-  get('keyboard').append(pad);
+  for (const [label, code, extra] of [['Num','NumLock'],['/','NumpadDivide'],['×','NumpadMultiply'],['−','NumpadSubtract'],['7','Numpad7'],['8','Numpad8'],['9','Numpad9'],['+','NumpadAdd','tall'],['4','Numpad4'],['5','Numpad5'],['6','Numpad6'],['1','Numpad1'],['2','Numpad2'],['3','Numpad3'],['↵','NumpadEnter','tall'],['0','Numpad0','wide'],['.','NumpadDecimal']]) key(pad, label, code, 1, '', extra, /^Numpad[0-9]$/.test(code) ? padFingers[Number(label)] : code === 'NumLock' ? undefined : 7);
+  get('keyboard').append(pad, fingerLayer);
+  new ResizeObserver(drawHands).observe(get('keyboard'));
+}
+
+function renderFingerLegend() {
+  const names = ['Jimjiloq', 'Nomsiz', 'O‘rta', 'Ko‘rsatkich', 'Ko‘rsatkich', 'O‘rta', 'Nomsiz', 'Jimjiloq'];
+  const groups = [0, 4].map((start, hand) => {
+    const group = document.createElement('section');
+    group.className = 'finger-group';
+    const title = document.createElement('h3');
+    title.textContent = hand === 0 ? 'Chap qo‘l' : 'O‘ng qo‘l';
+    group.append(title);
+    for (let index = start; index < start + 4; index++) {
+      const entry = document.createElement('div');
+      const anchor = document.createElement('b');
+      anchor.style.setProperty('--finger-color', fingerColors[index]);
+      anchor.textContent = homeKeys[language][index];
+      const keys = [...layouts[language]].filter(([, mapping]) => mapping.finger === index);
+      entry.append(anchor, names[index]);
+      const assignment = document.createElement('small');
+      assignment.textContent = keys.map(([char]) => char.toUpperCase()).join(' ');
+      entry.append(assignment);
+      group.append(entry);
+    }
+    return group;
+  });
+  get('finger-legend').replaceChildren(...groups);
+}
+
+function drawHands() {
+  fingerLayer.replaceChildren();
+  if (!get('show-keys').checked) return;
+  const board = get('keyboard').getBoundingClientRect();
+  const point = code => {
+    const rect = keyElements.get(code).getBoundingClientRect();
+    return [rect.left - board.left + rect.width / 2, rect.bottom - board.top - 8];
+  };
+  function shape(tag, attributes) {
+    const element = document.createElementNS(svgNamespace, tag);
+    for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+    fingerLayer.append(element);
+    return element;
+  }
+  const padMode = lesson === 8 && get('use-numpad').checked;
+  const groups = padMode ? [[4, 5, 6, 7, 8]] : [[0, 1, 2, 3], [4, 5, 6, 7, 8]];
+  const padHomes = ['Numpad4', 'Numpad5', 'Numpad6', 'NumpadAdd', 'Numpad0'];
+  if (padMode && currentHint?.code === 'Space') {
+    const [x, y] = point('Space');
+    const tip = shape('g', {class: 'drawn-finger active-finger', 'data-finger': 8});
+    tip.append(shape('path', {
+      d: `M ${x - 25} ${board.height + 4} Q ${x - 18} ${y + 2} ${x} ${y}`,
+      fill: 'none', stroke: fingerColors[8], 'stroke-width': 12
+    }));
+    tip.append(shape('circle', {cx: x, cy: y, r: 5, fill: '#fffdf4'}));
+  }
+  for (const group of groups) {
+    const base = group.map(finger => point(padMode ? padHomes[finger - 4] : homeCodes[finger]));
+    const right = group[0] === 4;
+    const center = (base[0][0] + base[3][0]) / 2;
+    const width = (base[3][0] - base[0][0]) * .42;
+    const wrist = board.height - 2;
+    const palm = board.height - 28;
+    shape('path', {
+      d: `M ${center - width * .65} ${wrist} Q ${center - width} ${palm + 6} ${center - width} ${palm} Q ${center} ${palm - 28} ${center + width} ${palm} Q ${center + width} ${palm + 10} ${center + width * .65} ${wrist} Z`,
+      class: 'hand-palm'
+    });
+    for (const [index, finger] of group.entries()) {
+      const usesOtherHand = padMode && currentHint?.code === 'Space';
+      const active = (!usesOtherHand && finger === currentHint?.finger) || (currentShift && finger === currentShift.finger);
+      const targetCode = finger === currentHint?.finger ? currentHint.code : currentShift?.code;
+      let [x, y] = active ? point(targetCode) : base[index];
+      const thumb = finger === 8;
+      const knuckle = thumb ? center + (right ? -1 : 1) * width * .7 : center + (base[index][0] - center) * .75;
+      if (thumb && !padMode && !active) x += keyElements.get('Space').offsetWidth * .10;
+      if (thumb) y -= 2;
+      const path = `M ${knuckle} ${palm} Q ${knuckle} ${y + 19} ${x} ${y}`;
+      const marker = shape('g', {class: 'drawn-finger' + (active ? ' active-finger' : ''), 'data-finger': finger});
+      for (const [tag, attributes] of [
+        ['path', {d: path, fill: 'none', stroke: '#222725', 'stroke-width': active ? 16 : 13}],
+        ['path', {d: path, fill: 'none', stroke: fingerColors[finger], 'stroke-width': active ? 12 : 9}],
+        ['circle', {cx: x, cy: y, r: active ? 5 : 3, fill: active ? '#fffdf4' : fingerColors[finger]}]
+      ]) {
+        const piece = shape(tag, attributes);
+        marker.append(piece);
+      }
+    }
+  }
 }
 
 function unlocked(index) {
@@ -138,6 +235,7 @@ function renderLessons() {
 function selectLesson(index, focus) {
   if (!unlocked(index)) return;
   lesson = index;
+  get('numpad-choice').hidden = index !== 8;
   get('show-keys').checked = index !== lessons[language].length - 1;
   const [title, description, text] = lessons[language][lesson];
   target = text;
@@ -166,6 +264,7 @@ function selectLesson(index, focus) {
   });
   get('text').replaceChildren(...words);
   renderLessons();
+  renderFingerLegend();
   render();
   if (focus) input.focus({preventScroll: true});
 }
@@ -195,29 +294,44 @@ function render() {
   get('count').textContent = value.length + ' / ' + target.length;
   get('progress').setAttribute('aria-valuenow', percent);
   get('progress').firstElementChild.style.width = percent + '%';
-  const hint = next === ' ' ? {code:'Space', finger:-1} : layouts[language].get(next?.toLowerCase());
+  const padMode = lesson === 8 && get('use-numpad').checked;
+  const hint = next === ' ' ? {code: 'Space', finger: 8}
+    : padMode && /^[0-9]$/.test(next) ? {code: 'Numpad' + next, finger: padFingers[Number(next)]}
+    : layouts[language].get(next?.toLowerCase());
   const uppercase = next && next.toLowerCase() !== next;
   const show = get('show-keys').checked;
+  currentHint = hint;
+  currentShift = uppercase && hint ? (hint.finger < 4
+    ? {code: 'ShiftRight', finger: 7} : {code: 'ShiftLeft', finger: 0}) : null;
+  get('keyboard').classList.toggle('show-fingers', show);
+  get('finger-legend').hidden = !show || padMode;
   for (const [code, element] of keyElements) {
-    const shift = uppercase && hint && code === (hint.finger < 4 ? 'ShiftRight' : 'ShiftLeft');
-    const numpad = lesson === 8 && code === 'Numpad' + next;
-    element.classList.toggle('target', Boolean(show && (code === hint?.code || shift || numpad)));
+    element.classList.toggle('target', Boolean(show && (code === hint?.code || code === currentShift?.code)));
     element.classList.toggle('pressed', pressed.has(code));
   }
+  drawHands();
+  if (show && hint) {
+    const wrap = get('keyboard').parentElement;
+    const key = keyElements.get(hint.code).getBoundingClientRect();
+    const bounds = wrap.getBoundingClientRect();
+    if (key.left < bounds.left || key.right > bounds.right) {
+      wrap.scrollLeft += (key.left + key.right - bounds.left - bounds.right) / 2;
+    }
+  }
   const label = next === ' ' ? 'Bo‘sh joy' : next?.toUpperCase();
-  get('finger').textContent = !show ? 'Barmoq yordami o‘chiq' : hint?.finger === -1 ? 'Bo‘sh joy · bosh barmoq' : hint ? label + ' · ' + fingers[hint.finger] : 'Mashq bajarildi';
+  const finger = hint?.finger === 8
+    ? (padMode && hint.code === 'Space' ? 'Chap bosh barmoq' : 'O‘ng bosh barmoq')
+    : fingers[hint?.finger];
+  get('finger').textContent = !show ? 'Barmoq yordami o‘chiq' : hint ? label + ' · ' + finger : 'Mashq bajarildi';
+  get('finger').style.setProperty('--hint-color', show && hint ? fingerColors[hint.finger] : '');
   let movement = '';
-  if (show && hint?.finger === -1) movement = 'Bosh barmoq bilan uzun tugmani bir marta bosing va qo‘yib yuboring.';
-  if (show && hint && hint.finger >= 0) {
-    const home = homeKeys[language][hint.finger];
-    const shiftHand = hint.finger < 4 ? 'o‘ng' : 'chap';
-    const shift = uppercase ? `Avval ${shiftHand} jimjiloq bilan Shift ni ushlab turing. ` : '';
-    movement = label === home
-      ? `${shift}${home} ustidagi barmoq bilan tugmani yengil bosing va qo‘yib yuboring.`
-      : `${shift}Barmoqni ${home} dan ${label} ga siljiting, yengil bosib, ${home} ga qaytaring.`;
-    if (lesson === 8 && /^[0-9]$/.test(next)) {
-      const padFinger = padFingers[Number(next)];
-      movement += ' Raqamlar blokida: ' + (padFinger === null ? 'o‘ng bosh barmoq.' : fingers[padFinger].toLowerCase() + '.');
+  if (show && hint) {
+    const home = padMode ? '456+0'[hint.finger - 4] : homeKeys[language][hint.finger];
+    const shift = currentShift ? `Avval ${fingers[currentShift.finger].toLowerCase()} bilan Shift ni ushlang. ` : '';
+    if (hint.finger === 8 || label === home) {
+      movement = `${shift}${label} tugmasini yengil bosing va qo‘yib yuboring.`;
+    } else {
+      movement = `${shift}Barmoqni ${home} dan ${label} ga siljiting, yengil bosib, ${home} ga qaytaring.`;
     }
   }
   get('movement').textContent = movement;
@@ -288,7 +402,7 @@ for (const mode of Object.keys(lessons)) get(mode).addEventListener('click', () 
   selectLesson(resumeLesson(), true);
 });
 get('reset').addEventListener('click', () => selectLesson(lesson, true));
-get('show-keys').addEventListener('change', () => {
+for (const id of ['show-keys', 'use-numpad']) get(id).addEventListener('change', () => {
   render();
   if (!completed) input.focus({preventScroll: true});
 });
