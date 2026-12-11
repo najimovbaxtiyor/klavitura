@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f6f3ed">
+<title>Klaviatura — qaramasdan yozishni o‘rganing</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<header class="top"><div class="shell masthead"><a class="brand" href="./"><span class="mark" aria-hidden="true">⌨</span> Klaviatura<span class="brand-dot">.</span></a><div class="languages" aria-label="Mashq tili"><button type="button" id="uz" aria-pressed="true">O‘zbekcha</button><button type="button" id="ru" aria-pressed="false">Русский</button></div></div></header>
+<main class="shell">
+<section class="intro"><div><h1>Qaramasdan <em>yozing.</em></h1><p>To‘g‘ri barmoqdan boshlang. Tezlik mashq bilan keladi.</p></div><div class="stats" aria-label="Mashq ko‘rsatkichlari"><div><strong id="speed">0</strong><span>so‘z / daq</span></div><div><strong id="accuracy">—</strong><span>aniqlik</span></div><div><strong id="record">—</strong><span>rekord</span></div></div></section>
+<div class="workspace">
+<aside class="lessons"><h2>Darajalar <small id="course-progress"></small></h2><p class="course-plan">Kuniga 10–15 daqiqa mashq qiling. 90% aniqlik bilan keyingi darajani oching.</p><nav id="lessons" aria-label="Mashqlar"></nav></aside>
+<section class="trainer" aria-labelledby="lesson-title">
+<div class="exercise"><div class="exercise-head"><div><span id="lesson-number" class="eyebrow"></span><h2 id="lesson-title"></h2></div><button id="reset" class="reset" type="button" title="Mashqni qaytadan boshlash"><span aria-hidden="true">↻</span> Qaytadan</button></div>
+<p id="description"></p>
+<div class="typing"><div id="text" aria-hidden="true"></div><input id="input" aria-label="Mashq matnini yozing" aria-describedby="description prompt movement" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+<div class="exercise-foot"><span id="prompt"></span><span id="count"></span></div>
+<div id="progress" class="progress" role="progressbar" aria-label="Mashq jarayoni" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div></div></div>
+<div class="result" id="result" hidden><p id="summary" role="status"></p><button id="next" type="button"></button></div>
+</div>
+<div class="guide"><div><span class="guide-dot"></span><strong id="finger"></strong></div><label class="toggle"><input type="checkbox" id="show-keys" checked> Tugma yordami</label></div>
+<p id="movement" class="movement"></p><div class="keyboard-wrap"><div id="keyboard" aria-hidden="true"></div></div>
+<p class="tip">F va J tugmalaridagi bo‘rtmalarni paypaslab, qo‘llaringizni boshlang‘ich holatga qaytaring.</p>
+<details><summary>Mashq matnini o‘qish</summary><p id="plain-text"></p></details>
+</section>
+</div>
+</main>
+</body>
+</html>
