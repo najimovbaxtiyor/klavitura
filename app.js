@@ -208,8 +208,8 @@ function drawHands() {
     const center = (bases[0][0] + bases[3][0]) / 2;
     const palmWidth = (bases[3][0] - bases[0][0]) * .35;
     const size = Math.min(1.15, palmWidth / 43);
-    const palmTop = bases[1][1] + 34 * size;
-    const wrist = board.height + 1;
+    const palmTop = board.height - 46 * size;
+    const wrist = board.height + 18;
     const hand = svgShape(fingerLayer, 'g', {class: 'human-hand'});
     const palmLeft = center - palmWidth;
     const palmRight = center + palmWidth;
@@ -226,8 +226,8 @@ function drawHands() {
     for (const [index, home] of bases.entries()) {
       const finger = start + index;
       const guidance = [currentHint, currentShift].find(item => item?.finger === finger);
-      const root = [center + (home[0] - center) * .68, palmTop + 1];
-      const width = (finger === 0 || finger === 7 ? 8.5 : 10.5) * size;
+      const root = [center + (home[0] - center) * .56, palmTop + 4];
+      const width = (finger === 0 || finger === 7 ? 10 : 12) * size;
       drawFinger(hand, root, guidance ? point(guidance.code) : home, width, finger, Boolean(guidance), false);
     }
 
