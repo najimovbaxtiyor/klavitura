@@ -139,6 +139,55 @@ function renderFingerLegend() {
   get('finger-legend').replaceChildren(...groups);
 }
 
+function svgShape(parent, tag, attributes) {
+  const element = document.createElementNS(svgNamespace, tag);
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  parent.append(element);
+  return element;
+}
+
+function drawFinger(hand, root, tip, width, finger, active, thumb) {
+  const [x, y] = tip;
+  const [baseX, baseY] = root;
+  const length = Math.hypot(x - baseX, y - baseY) || 1;
+  const dx = (x - baseX) / length;
+  const dy = (y - baseY) / length;
+  const point = (along, across) => `${x + dx * along - dy * across} ${y + dy * along + dx * across}`;
+  const group = svgShape(hand, 'g', {
+    class: active ? 'drawn-finger active-finger' : 'drawn-finger',
+    'data-finger': finger
+  });
+  const joint = -length * .43;
+  svgShape(group, 'path', {
+    class: 'finger-skin',
+    d: `M ${point(-length, -width)}
+      Q ${point(joint, -width * 1.05)} ${point(-width, -width * .69)}
+      C ${point(width * .30, -width * .68)} ${point(width * .30, width * .68)} ${point(-width, width * .69)}
+      Q ${point(joint, width * .85)} ${point(-length, width)} Z`
+  });
+  svgShape(group, 'path', {
+    class: 'finger-crease',
+    d: `M ${point(joint, -width * .48)} Q ${point(joint + 2, 0)} ${point(joint, width * .48)}`
+  });
+  if (!thumb) {
+    svgShape(group, 'path', {
+      class: 'finger-crease',
+      d: `M ${point(joint - 4, -width * .28)} Q ${point(joint - 2, 0)} ${point(joint - 4, width * .32)}`
+    });
+  }
+  svgShape(group, 'path', {
+    class: 'finger-nail',
+    d: `M ${point(-width * 1.25, -width * .39)}
+      Q ${point(-width * 1.55, 0)} ${point(-width * 1.25, width * .39)}
+      L ${point(-width * .59, width * .39)}
+      Q ${point(-width * .21, 0)} ${point(-width * .59, -width * .39)} Z`,
+    fill: active ? fingerColors[finger] : '#f5c9b7'
+  });
+  if (active) {
+    svgShape(group, 'circle', {class: 'finger-contact', cx: x, cy: y, r: 4, fill: fingerColors[finger]});
+  }
+}
+
 function drawHands() {
   fingerLayer.replaceChildren();
   if (!get('show-keys').checked) return;
@@ -147,55 +196,54 @@ function drawHands() {
     const rect = keyElements.get(code).getBoundingClientRect();
     return [rect.left - board.left + rect.width / 2, rect.bottom - board.top - 8];
   };
-  function shape(tag, attributes) {
-    const element = document.createElementNS(svgNamespace, tag);
-    for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
-    fingerLayer.append(element);
-    return element;
-  }
   const padMode = lesson === 8 && get('use-numpad').checked;
-  const groups = padMode ? [[4, 5, 6, 7, 8]] : [[0, 1, 2, 3], [4, 5, 6, 7, 8]];
-  const padHomes = ['Numpad4', 'Numpad5', 'Numpad6', 'NumpadAdd', 'Numpad0'];
-  if (padMode && currentHint?.code === 'Space') {
-    const [x, y] = point('Space');
-    const tip = shape('g', {class: 'drawn-finger active-finger', 'data-finger': 8});
-    tip.append(shape('path', {
-      d: `M ${x - 25} ${board.height + 4} Q ${x - 18} ${y + 2} ${x} ${y}`,
-      fill: 'none', stroke: fingerColors[8], 'stroke-width': 12
-    }));
-    tip.append(shape('circle', {cx: x, cy: y, r: 5, fill: '#fffdf4'}));
-  }
-  for (const group of groups) {
-    const base = group.map(finger => point(padMode ? padHomes[finger - 4] : homeCodes[finger]));
-    const right = group[0] === 4;
-    const center = (base[0][0] + base[3][0]) / 2;
-    const width = (base[3][0] - base[0][0]) * .42;
-    const wrist = board.height - 2;
-    const palm = board.height - 28;
-    shape('path', {
-      d: `M ${center - width * .65} ${wrist} Q ${center - width} ${palm + 6} ${center - width} ${palm} Q ${center} ${palm - 28} ${center + width} ${palm} Q ${center + width} ${palm + 10} ${center + width * .65} ${wrist} Z`,
-      class: 'hand-palm'
+  const padHomes = ['Numpad4', 'Numpad5', 'Numpad6', 'NumpadAdd'];
+  const hands = padMode ? [4] : [0, 4];
+  const space = point('Space');
+
+  for (const start of hands) {
+    const right = start === 4;
+    const direction = right ? -1 : 1;
+    const bases = (padMode ? padHomes : homeCodes.slice(start, start + 4)).map(point);
+    const center = (bases[0][0] + bases[3][0]) / 2;
+    const palmWidth = (bases[3][0] - bases[0][0]) * .35;
+    const size = Math.min(1.15, palmWidth / 43);
+    const palmTop = bases[1][1] + 34 * size;
+    const wrist = board.height + 1;
+    const hand = svgShape(fingerLayer, 'g', {class: 'human-hand'});
+    const palmLeft = center - palmWidth;
+    const palmRight = center + palmWidth;
+
+    svgShape(hand, 'path', {
+      class: 'hand-skin',
+      d: `M ${center - palmWidth * .54} ${wrist}
+        C ${center - palmWidth * .63} ${wrist - 15} ${palmLeft - 5} ${palmTop + 22} ${palmLeft - 3} ${palmTop + 9}
+        Q ${palmLeft - 6} ${palmTop - 8} ${center} ${palmTop - 9}
+        Q ${palmRight + 6} ${palmTop - 8} ${palmRight + 3} ${palmTop + 9}
+        C ${palmRight + 5} ${palmTop + 22} ${center + palmWidth * .63} ${wrist - 15} ${center + palmWidth * .54} ${wrist} Z`
     });
-    for (const [index, finger] of group.entries()) {
-      const usesOtherHand = padMode && currentHint?.code === 'Space';
-      const active = (!usesOtherHand && finger === currentHint?.finger) || (currentShift && finger === currentShift.finger);
-      const targetCode = finger === currentHint?.finger ? currentHint.code : currentShift?.code;
-      let [x, y] = active ? point(targetCode) : base[index];
-      const thumb = finger === 8;
-      const knuckle = thumb ? center + (right ? -1 : 1) * width * .7 : center + (base[index][0] - center) * .75;
-      if (thumb && !padMode && !active) x += keyElements.get('Space').offsetWidth * .10;
-      if (thumb) y -= 2;
-      const path = `M ${knuckle} ${palm} Q ${knuckle} ${y + 19} ${x} ${y}`;
-      const marker = shape('g', {class: 'drawn-finger' + (active ? ' active-finger' : ''), 'data-finger': finger});
-      for (const [tag, attributes] of [
-        ['path', {d: path, fill: 'none', stroke: '#222725', 'stroke-width': active ? 16 : 13}],
-        ['path', {d: path, fill: 'none', stroke: fingerColors[finger], 'stroke-width': active ? 12 : 9}],
-        ['circle', {cx: x, cy: y, r: active ? 5 : 3, fill: active ? '#fffdf4' : fingerColors[finger]}]
-      ]) {
-        const piece = shape(tag, attributes);
-        marker.append(piece);
-      }
+
+    for (const [index, home] of bases.entries()) {
+      const finger = start + index;
+      const guidance = [currentHint, currentShift].find(item => item?.finger === finger);
+      const root = [center + (home[0] - center) * .68, palmTop + 1];
+      const width = (finger === 0 || finger === 7 ? 8.5 : 10.5) * size;
+      drawFinger(hand, root, guidance ? point(guidance.code) : home, width, finger, Boolean(guidance), false);
     }
+
+    const thumbActive = currentHint?.finger === 8 && (padMode ? currentHint.code === 'Numpad0' : right);
+    const thumbTip = padMode ? point('Numpad0') : [space[0] - direction * 25, space[1] + 4];
+    const thumbRoot = [center + direction * palmWidth * .68, palmTop + 23 * size];
+    drawFinger(hand, thumbRoot, thumbActive ? point(currentHint.code) : thumbTip, 12 * size, 8, thumbActive, true);
+    svgShape(hand, 'path', {
+      class: 'hand-contour',
+      d: `M ${center + direction * palmWidth * .62} ${palmTop + 19 * size}
+        Q ${center + direction * palmWidth * .23} ${palmTop + 17 * size} ${center + direction * palmWidth * .34} ${wrist - 6}`
+    });
+  }
+  if (padMode && currentHint?.code === 'Space') {
+    const hand = svgShape(fingerLayer, 'g', {class: 'human-hand'});
+    drawFinger(hand, [space[0] - 25, board.height + 4], space, 11, 8, true, true);
   }
 }
 
